@@ -1,0 +1,31 @@
+
+name: Sync TeamSnap to Google Calendar
+
+on:
+  schedule:
+    # Every 30 minutes. GitHub may delay slightly under load; that's fine.
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}  # lets you trigger it manually from the Actions tab
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run sync
+        env:
+          TEAMSNAP_ICS_URL: ${{ secrets.TEAMSNAP_ICS_URL }}
+          GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+        run: python sync_teamsnap.py
+Add workflow to file
