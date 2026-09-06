@@ -24,7 +24,8 @@ import os
 import sys
 import json
 import logging
-from datetime import datetime, date
+from datetime import datetime, date, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 from icalendar import Calendar
@@ -116,6 +117,27 @@ def build_event_body(ts_event, tz_name):
     }
 
 
+def normalize_event_time(value):
+    """Return a comparable value for a Google Calendar date/dateTime object."""
+    if "date" in value:
+        return ("date", value["date"])
+
+    raw = value.get("dateTime")
+    if not raw:
+        return (None, None)
+
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if dt.tzinfo is None and value.get("timeZone"):
+            dt = dt.replace(tzinfo=ZoneInfo(value["timeZone"]))
+        if dt.tzinfo is not None:
+            dt = dt.astimezone(timezone.utc)
+        return ("dateTime", dt.isoformat())
+    except (ValueError, ZoneInfoNotFoundError):
+        # Fall back to the raw value if Google ever returns an unexpected format.
+        return ("dateTime", raw)
+
+
 def event_needs_update(existing, ts_event, tz_name):
     """Compare only the fields we manage; ignore Google-added metadata."""
     desired = build_event_body(ts_event, tz_name)
@@ -126,9 +148,13 @@ def event_needs_update(existing, ts_event, tz_name):
         return True
     if existing.get("description", "") != desired["description"]:
         return True
-    if existing.get("start", {}) != desired["start"]:
+    if normalize_event_time(existing.get("start", {})) != normalize_event_time(
+        desired["start"]
+    ):
         return True
-    if existing.get("end", {}) != desired["end"]:
+    if normalize_event_time(existing.get("end", {})) != normalize_event_time(
+        desired["end"]
+    ):
         return True
     return False
 
